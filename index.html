@@ -38,6 +38,24 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .keys{font-size:9px;line-height:2.1;color:#8d9bd0;text-align:center;padding:16px 16px 28px;max-width:600px}
 .keys b{color:var(--glow);font-weight:400}
 @media (hover:hover) and (pointer:fine){.pad{display:none}}
+#showBoard{color:var(--acc);border-color:#ad781a;background:#251c18}
+#scores{width:min(440px,95vw);max-height:92dvh;background:#080d21;color:var(--ink);border:3px solid var(--glow);border-radius:16px;padding:clamp(12px,4vw,24px);text-align:center;box-shadow:0 0 30px #3dff6e44;font-size:clamp(9px,2.6vw,12px);overscroll-behavior:contain}
+#scores::backdrop{background:#010410db}
+#scores h2{color:var(--acc);font-size:clamp(16px,5vw,23px);text-shadow:2px 3px #97371e;margin:0}
+#scope{font-size:9px;color:#aab8e9;line-height:1.75;margin:7px auto 16px}
+#scores table{border-collapse:collapse;width:100%;font-size:inherit}
+#scores :is(th,td){text-align:right;padding:8px 4px;border-bottom:1px solid #222d51}
+#scores :is(th,td):nth-child(2){text-align:left;padding-left:12px}
+#scores th{color:#aab8e9;font-size:.92em;font-weight:400}
+#scores tbody tr:first-child{color:var(--acc)}
+#scores tbody tr.current{color:var(--glow);background:#123022}
+#entry{margin:0 0 12px;padding:12px;background:#141e3c;border-radius:10px}
+#rank{display:block;color:var(--glow);margin-bottom:10px}
+#entry div{display:flex;gap:8px}
+#pilotName{width:100%;font:16px monospace;letter-spacing:2px;text-transform:uppercase;background:#03071a;color:white;border:1px solid #8494cd;padding:8px;border-radius:6px;user-select:text;-webkit-user-select:text}
+#entry button{color:#091623;background:var(--glow);border:0}
+#closeBoard{margin-top:16px;min-width:132px}
+@media(max-width:440px){body>.row{gap:6px}body>.row button{font-size:9px;padding:0 9px}}
 </style>
 </head>
 <body>
@@ -55,8 +73,23 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 <div class="row">
 <button id="snd">LJUD: PÅ</button>
 <button id="pau">PAUS</button>
+<button id="showBoard" aria-haspopup="dialog">TOPP 10</button>
 </div>
 <p class="keys"><b>← →</b> eller <b>A D</b> styr · <b>MELLANSLAG</b> skjuter · <b>P</b> paus · <b>M</b> ljud<br>Extra liv vid 1500 poäng</p>
+<dialog id="scores" aria-labelledby="scoreHeading">
+<h2 id="scoreHeading">TOPP 10</h2>
+<p id="scope"></p>
+<form id="entry" hidden>
+<label id="rank" for="pilotName"></label>
+<div><input id="pilotName" aria-label="Spelarnamn, högst 8 tecken" placeholder="Ditt namn" maxlength="8" autocomplete="off" spellcheck="false"><button>SPARA</button></div>
+</form>
+<table aria-label="Highscorelista">
+<thead><tr><th>#</th><th>NAMN</th><th>NIVÅ</th><th>POÄNG</th></tr></thead>
+<tbody id="scoreRows"></tbody>
+</table>
+<p id="noScores">Spela en omgång för att få den första platsen!</p>
+<button id="closeBoard" autofocus>STÄNG</button>
+</dialog>
 <script>
 {
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
@@ -128,7 +161,83 @@ const MARCH=[110,98,87,82];
 let st='title',paused=false,score=0,hi=0,lives=3,level=1,tick=0,extra=false;
 let P,shot,eb,al,ox,oy,dir,frame,stepT,bk,ufo,ufoT,fx,pops,dead,msgT,marchI;
 try{hi=+localStorage.getItem('julius-hi')||0}catch(e){}
-function saveHi(){if(score>hi)hi=score;try{localStorage.setItem('julius-hi',hi)}catch(e){}}
+// Local arcade leaderboard. Save the result immediately, even if the player skips the name.
+const board=document.getElementById('scores'), scoreRows=document.getElementById('scoreRows');
+const entry=document.getElementById('entry'),pilotName=document.getElementById('pilotName');
+const tableKey='julius-top-10';
+let table=[],recent=null,persistent=true;
+function readTable(){
+  if(!persistent)return;
+  try{
+    const rows=JSON.parse(localStorage.getItem(tableKey)||'[]');
+    if(Array.isArray(rows))table=rows.filter(r=>r&&Number.isSafeInteger(r.pts)&&r.pts>0&&typeof r.name==='string')
+      .sort((a,b)=>b.pts-a.pts).slice(0,10);
+  }catch{persistent=false}
+}
+function saveTable(){
+  try{
+    localStorage.setItem(tableKey,JSON.stringify(table));
+    localStorage.setItem('julius-hi',String(hi));
+  }catch{persistent=false}
+}
+readTable();
+if(Number.isSafeInteger(hi)&&hi>0&&hi>(table[0]?.pts||0)){
+  table.unshift({name:'REKORD',pts:hi,lvl:null});
+  table=table.slice(0,10);
+  saveTable();
+}
+hi=Math.max(hi,table[0]?.pts||0);
+function renderBoard(){
+  scoreRows.replaceChildren();
+  const index=recent?table.findIndex(r=>r.id===recent):-1;
+  for(const [i,row] of table.entries()){
+    const tr=scoreRows.insertRow();
+    if(index===i)tr.className='current';
+    for(const value of [i+1,row.name.slice(0,8),row.lvl||'–',String(row.pts).padStart(5,'0')]){
+      tr.insertCell().textContent=value;
+    }
+  }
+  document.getElementById('noScores').hidden=table.length>0;
+  document.getElementById('scope').textContent=persistent?'På den här enheten':'Sparas bara under den här sessionen';
+  entry.hidden=index<0;
+  if(index>=0){
+    document.getElementById('rank').textContent='Plats '+(index+1)+' · '+table[index].pts+' poäng';
+    pilotName.value=table[index].name==='SPELARE'?'':table[index].name;
+  }
+}
+function openBoard(){
+  if(st==='play'){paused=true;syncPause()}
+  for(const key in keys)keys[key]=false;
+  hold.L=hold.R=hold.F=want=0;
+  document.querySelectorAll('#pad .on').forEach(b=>b.classList.remove('on'));
+  readTable();renderBoard();
+  board.showModal();board.scrollTop=0;
+}
+function saveHi(){
+  readTable();
+  hi=Math.max(hi,score,table[0]?.pts||0);
+  if(score<=0||table.length>=10&&score<=table[9].pts)return;
+  recent=Date.now().toString(36)+Math.random().toString(36).slice(2);
+  table.push({id:recent,name:'SPELARE',pts:score,lvl:level});
+  table.sort((a,b)=>b.pts-a.pts);
+  table=table.slice(0,10);
+  saveTable();openBoard();
+}
+entry.addEventListener('submit',e=>{
+  e.preventDefault();
+  readTable();
+  const row=table.find(r=>r.id===recent);
+  if(row){
+    row.name=pilotName.value.trim().toUpperCase().replace(/\s+/g,' ').slice(0,8)||'SPELARE';
+    saveTable();
+  }
+  renderBoard();entry.hidden=true;
+  document.getElementById('closeBoard').focus({preventScroll:true});
+});
+document.getElementById('showBoard').addEventListener('click',openBoard);
+document.getElementById('closeBoard').addEventListener('click',()=>board.close());
+board.addEventListener('close',()=>document.getElementById('showBoard').blur());
+
 
 function mkBunker(x){
   const w=22,h=16,px=new Uint8Array(w*h);
@@ -147,7 +256,7 @@ function newWave(){
   P={x:W/2-6};shot=null;eb=[];ufo=null;ufoT=900+Math.random()*700;fx=[];pops=[];dead=0;msgT=110;
   bk=[0,1,2,3].map(i=>mkBunker(Math.round(W*(i+1)/5-11)));
 }
-function newGame(){au();score=0;lives=3;level=1;extra=false;newWave();st='play';paused=false;syncPause()}
+function newGame(){recent=null;au();score=0;lives=3;level=1;extra=false;newWave();st='play';paused=false;syncPause()}
 
 const ax=a=>ox+a.c*16+(12-T[a.t].w)/2, ay=a=>oy+a.r*16;
 function alive(){let n=0;for(const a of al)if(a.on)n++;return n}
@@ -200,6 +309,8 @@ function fireEnemy(){
 // ---------- input ----------
 const keys={},hold={L:0,R:0,F:0};let want=0;
 addEventListener('keydown',e=>{
+  if(board.open)return;
+  if(e.target.tagName==='BUTTON'&&(e.key==='Enter'||e.key===' '))return;
   if(['ArrowLeft','ArrowRight',' ','Spacebar','ArrowUp','ArrowDown'].includes(e.key)&&e.target.tagName!=='BUTTON'||e.key===' ')e.preventDefault();
   keys[e.key.toLowerCase()]=true;au();if([' ','arrowup','w'].includes(e.key.toLowerCase()))want=1;
   const k=e.key.toLowerCase();
@@ -207,12 +318,12 @@ addEventListener('keydown',e=>{
   else if((k==='p'||k==='escape')&&st==='play'){paused=!paused;syncPause()}
   else if(k==='m')toggleSound();
 });
-document.addEventListener('selectstart',e=>e.preventDefault());
+document.addEventListener('selectstart',e=>{if(e.target!==pilotName)e.preventDefault()});
 document.addEventListener('dblclick',e=>e.preventDefault());
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
 document.querySelectorAll('#pad button').forEach(b=>{
   const k=b.dataset.k;
-  const on=e=>{e.preventDefault();au();hold[k]=1;b.classList.add('on');if(k==='F'&&(st==='title'||st==='over'))newGame();if(paused&&k==='F'){paused=false;syncPause()}};
+  const on=e=>{e.preventDefault();b.blur();au();hold[k]=1;b.classList.add('on');if(k==='F'&&(st==='title'||st==='over'))newGame();if(paused&&k==='F'){paused=false;syncPause()}};
   const off=()=>{hold[k]=0;b.classList.remove('on')};
   b.addEventListener('pointerdown',on);['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,off));
   b.addEventListener('contextmenu',e=>e.preventDefault());
@@ -221,8 +332,8 @@ cv.addEventListener('pointerdown',()=>{au();if(st==='title'||st==='over')newGame
 const sndB=document.getElementById('snd'),pauB=document.getElementById('pau');
 function toggleSound(){sound=!sound;sndB.textContent='LJUD: '+(sound?'PÅ':'AV');if(sound)au()}
 function syncPause(){pauB.textContent=paused?'FORTSÄTT':'PAUS'}
-sndB.addEventListener('click',toggleSound);
-pauB.addEventListener('click',()=>{if(st==='play'){paused=!paused;syncPause()}});
+sndB.addEventListener('click',()=>{toggleSound();sndB.blur()});
+pauB.addEventListener('click',()=>{pauB.blur();if(st==='play'){paused=!paused;syncPause()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='play'){paused=true;syncPause()}});
 const left=()=>keys.arrowleft||keys.a||hold.L, right=()=>keys.arrowright||keys.d||hold.R, fire=()=>keys[' ']||keys.arrowup||keys.w||hold.F;
 
