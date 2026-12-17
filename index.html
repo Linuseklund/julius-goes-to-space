@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Julius goes to space</title>
+<meta name="claude:search" content="Julius goes to space är ett retro arkadspel i 8-bitarsstil där spelaren styr en liten rymdraket och skjuter ner vågor av marscherande utomjordingar innan de når jorden. Pixelgrafik, stjärnhimmel, sköldar som nöts ner, bonusskepp och chiptune-ljud. Ett fixed shooter-spel i samma genre som klassiska arkadskjutare, spelbart med tangentbord eller touchknappar.">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#03040b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Julius">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#e9f0ff;--glow:#3dff6e;--acc:#ffd23f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+body{min-height:100vh;background:radial-gradient(ellipse at 50% 125%,#173276 0,#080c22 48%,#03040b 100%) fixed;color:var(--ink);font:16px/1.5 "Press Start 2P",ui-monospace,monospace;overflow-x:clip;display:flex;flex-direction:column;align-items:center}
+header{text-align:center;padding:18px 16px 12px}
+h1{margin:0;line-height:1.05;font-weight:400}
+.big{display:block;font-size:clamp(44px,12.5vw,96px);letter-spacing:.06em;color:#ffd23f;-webkit-text-stroke:.09em #ffd23f;paint-order:stroke fill;transform:perspective(520px) rotateX(16deg);text-shadow:1px 1px 0 #ffc21f,2px 2px 0 #ffab1f,3px 3px 0 #ff961f,4px 4px 0 #ff801f,5px 5px 0 #f2661f,6px 6px 0 #e4521f,7px 7px 0 #d63f22,8px 8px 0 #c42e2b,9px 9px 0 #b02232,10px 10px 0 #981834,11px 11px 0 #801030,12px 12px 0 #660a2a,13px 13px 0 #4a0622,16px 20px 22px #000d,0 0 40px #ffb30055}
+.sub{display:block;margin-top:14px;font-size:clamp(14px,3.8vw,28px);color:#3dff6e;text-shadow:1px 1px 0 #2bd457,2px 2px 0 #1fa844,3px 3px 0 #157c33,4px 4px 0 #0d5424,6px 8px 10px #000c}
+header p{margin:18px 0 0;font-size:10px;color:#9fb0e8}
+.cab{padding:12px;border-radius:24px;background:#0b0f1e;border:3px solid var(--glow);box-shadow:0 0 28px #3dff6e55,inset 0 0 20px #3dff6e2a}
+canvas{display:block;width:min(90vw,calc((100vh - 330px)*.875),588px);aspect-ratio:224/256;image-rendering:pixelated;border-radius:12px;background:#000;touch-action:none;cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;padding-top:12px}
+button{font:inherit;font-size:11px;min-height:44px;padding:0 14px;border-radius:12px;border:2px solid #2a3a7a;background:#141c3c;color:var(--ink);cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pad{justify-content:space-between;flex-wrap:nowrap}.mv{display:flex;gap:10px}
+.pad button{min-width:72px;min-height:58px;font-size:16px}
+.pad .fire{background:#5a0f26;border-color:#ff4f6d;min-width:120px;font-size:12px}
+.pad button.on{background:#2b3f8a}.pad .fire.on{background:#9a1a3c}
+.keys{font-size:9px;line-height:2.1;color:#8d9bd0;text-align:center;padding:16px 16px 28px;max-width:600px}
+.keys b{color:var(--glow);font-weight:400}
+@media (hover:hover) and (pointer:fine){.pad{display:none}}
+</style>
+</head>
+<body>
+<header>
+<h1 aria-label="Julius goes to space"><span class="big">JULIUS</span><span class="sub">goes to space</span></h1>
+<p>Försvara jorden mot de marscherande rymdvarelserna!</p>
+</header>
+<div class="cab">
+<canvas id="c" aria-label="Spelplan för Julius goes to space"></canvas>
+<div class="row pad" id="pad">
+<div class="mv"><button data-k="L" aria-label="Vänster">◀</button><button data-k="R" aria-label="Höger">▶</button></div>
+<button class="fire" data-k="F">SKJUT</button>
+</div>
+</div>
+<div class="row">
+<button id="snd">LJUD: PÅ</button>
+<button id="pau">PAUS</button>
+</div>
+<p class="keys"><b>← →</b> eller <b>A D</b> styr · <b>MELLANSLAG</b> skjuter · <b>P</b> paus · <b>M</b> ljud<br>Extra liv vid 1500 poäng</p>
+<script>
+{
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=224,H=256,S=3;cv.width=W*S;cv.height=H*S;
+const PY=218,EARTH=236;
+
+// ---------- sprites (original pixel art) ----------
+const SP={
+a:[["..XXXX..",".XXXXXX.","XXRXXRXX","XXXXXXXX",".XX..XX.","X.X..X.X","X..XX..X",".X....X."],
+   ["..XXXX..",".XXXXXX.","XXRXXRXX","XXXXXXXX",".XX..XX.",".X.XX.X.","X.X..X.X","X......X"]],
+b:[["...XXXXX...",".XXXXXXXXX.","XXXWWWWWXXX","XXXWWRWWXXX","XXXWWWWWXXX",".XXXXXXXXX.","..X.X.X.X..",".X..X.X..X."],
+   ["...XXXXX...",".XXXXXXXXX.","XXXWWWWWXXX","XXXWRWWWXXX","XXXWWWWWXXX",".XXXXXXXXX.",".X..X.X..X.","..X.X.X.X.."]],
+c:[["....XXXX....","..XXXXXXXX..",".XXRXXXXRXX.","XXXXXXXXXXXX","XX.XX..XX.XX","XXXXXXXXXXXX",".X..X..X..X.","X..X....X..X"],
+   ["....XXXX....","..XXXXXXXX..",".XXRXXXXRXX.","XXXXXXXXXXXX","XX.XX..XX.XX","XXXXXXXXXXXX","..X..XX..X..",".X........X."]],
+p:[["......R......",".....XXX.....","....XCCCX....","....XCYCX....","...XXXXXXX...","..XXXXXXXXX..",".XXXXXXXXXXX.","XXXXX.X.XXXXX","XX..XXXXX..XX","....O...O...."],
+   ["......R......",".....XXX.....","....XCCCX....","....XCYCX....","...XXXXXXX...","..XXXXXXXXX..",".XXXXXXXXXXX.","XXXXX.X.XXXXX","XX..XXXXX..XX",".....O.O....."]],
+u:["......XXXX......","...XXXXXXXXXX...","..XXCCXXXXCCXX..",".XXXXXXXXXXXXXX.","XXYXXYXXYXXYXXYX","..XXX..XX..XXX..","...X........X..."],
+boom:["X..X...X..X",".X..X.X..X.","..X.....X..","XX.......XX","..X.....X..",".X..X.X..X.","X..X...X..X"],
+zz:[[".X.","X..",".X.","..X",".X.","X.."],[".X.","..X",".X.","X..",".X.","..X"]],
+mini:["..X..",".XYX.","XXXXX","X.X.X"]
+};
+const PAL={R:'#ff2a3d',W:'#ffffff',Y:'#ffd23f',C:'#5ad7ff',O:'#ff8a1f'};
+const T={a:{w:8,pts:30,col:'#ffd23f'},b:{w:11,pts:20,col:'#ff5fd2'},c:{w:12,pts:10,col:'#3dff6e'}};
+const cache=new Map();
+function img(rows,col){
+  const k=rows.join('|')+col;let c=cache.get(k);
+  if(!c){c=document.createElement('canvas');c.width=rows[0].length;c.height=rows.length;const g=c.getContext('2d');
+    rows.forEach((r,j)=>{for(let i=0;i<r.length;i++){const ch=r[i];if(ch!=='.'){g.fillStyle=ch==='X'?col:PAL[ch];g.fillRect(i,j,1,1)}}});cache.set(k,c)}
+  return c;
+}
+function spr(rows,x,y,col){ctx.drawImage(img(rows,col),Math.round(x),Math.round(y))}
+
+// ---------- earth & stars ----------
+const earth=document.createElement('canvas');earth.width=W;earth.height=H-EARTH+6;
+{const g=earth.getContext('2d'),R=300,cx=W/2,cy=6+R;
+ for(let y=0;y<earth.height;y+=2)for(let x=0;x<W;x+=2){
+   const d=Math.hypot(x+1-cx,y+1-cy);
+   if(d>R+4)continue;
+   if(d>R){g.fillStyle='rgba(90,170,255,'+(0.5-(d-R)/9)+')';g.fillRect(x,y,2,2);continue}
+   const n=Math.sin(x*.071)+Math.sin(x*.023+y*.31)+Math.sin((x+y*2)*.113)+Math.sin(x*.19-y*.07)*.5;
+   const cl=Math.sin(x*.05+y*.6)+Math.sin(x*.13-y*.2)*.8;
+   let col=y<10?'#2f7ae8':'#1d5fd6';
+   if(n>.75)col=n>1.5?'#2f9e3a':'#3fbf4a';
+   if(n>.6&&n<=.75)col='#d9c36a';
+   if(cl>1.25)col='#f2f6ff';
+   if(d>R-2)col='#8fd0ff';
+   g.fillStyle=col;g.fillRect(x,y,2,2);
+ }}
+const stars=Array.from({length:90},()=>({x:Math.random()*W,y:Math.random()*H,s:Math.random()*.8+.15,p:Math.random()*6}));
+
+// ---------- audio ----------
+let AC=null,sound=true;
+function au(){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume().catch(()=>{})}catch(e){AC=null}}
+function tone(f,d,type='square',v=.06,slide=0){
+  if(!sound||!AC)return;try{
+  const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();
+  o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),t+d);
+  g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+.02)}catch(e){}
+}
+function noise(d,v=.12){
+  if(!sound||!AC)return;try{
+  const n=AC.sampleRate*d|0,b=AC.createBuffer(1,n,AC.sampleRate),a=b.getChannelData(0);
+  for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n);
+  const s=AC.createBufferSource(),g=AC.createGain();s.buffer=b;g.gain.value=v;s.connect(g).connect(AC.destination);s.start()}catch(e){}
+}
+const MARCH=[110,98,87,82];
+
+// ---------- state ----------
+let st='title',paused=false,score=0,hi=0,lives=3,level=1,tick=0,extra=false;
+let P,shot,eb,al,ox,oy,dir,frame,stepT,bk,ufo,ufoT,fx,pops,dead,msgT,marchI;
+try{hi=+localStorage.getItem('julius-hi')||0}catch(e){}
+function saveHi(){if(score>hi)hi=score;try{localStorage.setItem('julius-hi',hi)}catch(e){}}
+
+function mkBunker(x){
+  const w=22,h=16,px=new Uint8Array(w*h);
+  for(let y=0;y<h;y++)for(let i=0;i<w;i++){
+    let on=true;
+    if(y<4&&(i<4-y||i>w-1-(4-y)))on=false;
+    if(y>=10&&i>=6&&i<=15&&!(y===10&&(i===6||i===15)))on=false;
+    px[y*w+i]=on?1:0;
+  }
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  return {x,y:194,w,h,px,c,dirty:true};
+}
+function newWave(){
+  al=[];for(let r=0;r<5;r++)for(let c=0;c<11;c++)al.push({r,c,t:r===0?'a':r<3?'b':'c',on:true});
+  ox=26;oy=44+Math.min(level-1,6)*6;dir=1;frame=0;stepT=0;marchI=0;
+  P={x:W/2-6};shot=null;eb=[];ufo=null;ufoT=900+Math.random()*700;fx=[];pops=[];dead=0;msgT=110;
+  bk=[0,1,2,3].map(i=>mkBunker(Math.round(W*(i+1)/5-11)));
+}
+function newGame(){au();score=0;lives=3;level=1;extra=false;newWave();st='play';paused=false;syncPause()}
+
+const ax=a=>ox+a.c*16+(12-T[a.t].w)/2, ay=a=>oy+a.r*16;
+function alive(){let n=0;for(const a of al)if(a.on)n++;return n}
+
+function bunkerAt(x,y){
+  x=Math.floor(x);y=Math.floor(y);
+  for(const b of bk){const lx=x-b.x,ly=y-b.y;
+    if(lx>=0&&lx<b.w&&ly>=0&&ly<b.h&&b.px[ly*b.w+lx])return {b,lx,ly}}
+  return null;
+}
+function erode(h,r=3){
+  const {b,lx,ly}=h;
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r+1;dx<=r-1;dx++){
+    const x=lx+dx,y=ly+dy;if(x<0||y<0||x>=b.w||y>=b.h)continue;
+    if(dx*dx+dy*dy<=r*r&&Math.random()<.72)b.px[y*b.w+x]=0;
+  }
+  b.dirty=true;
+}
+
+function addScore(n){score+=n;if(!extra&&score>=1500){extra=true;lives++;[523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,.12,'square',.05),i*90))}}
+
+function alienStep(){
+  let minX=1e9,maxX=-1e9;
+  for(const a of al)if(a.on){const x=ax(a);minX=Math.min(minX,x);maxX=Math.max(maxX,x+T[a.t].w)}
+  const n=alive(),dx=n<=3?3:2;
+  if((dir>0&&maxX+dx>W-6)||(dir<0&&minX-dx<6)){oy+=8;dir=-dir}else ox+=dx*dir;
+  frame^=1;tone(MARCH[marchI++%4],.09,'square',.07);
+  for(const a of al)if(a.on){
+    const x=ax(a),y=ay(a),w=T[a.t].w;
+    for(const b of bk)if(x+w>b.x&&x<b.x+b.w&&y+8>b.y&&y<b.y+b.h){
+      for(let yy=Math.max(0,y-b.y);yy<Math.min(b.h,y+8-b.y);yy++)for(let xx=Math.max(0,x-b.x);xx<Math.min(b.w,x+w-b.x);xx++)b.px[yy*b.w+xx]=0;b.dirty=true}
+    if(y+8>=PY&&!dead){lives=1;die()}
+  }
+}
+function stepEvery(){return Math.max(1,Math.round((alive()*.7+1)*Math.pow(.88,level-1)))}
+
+function die(){dead=80;eb=[];shot=null;noise(.6,.18);tone(160,.6,'sawtooth',.06,-120)}
+
+function fireEnemy(){
+  const max=Math.min(2+level,6);if(eb.length>=max)return;
+  const n=alive();if(!n)return;
+  if(Math.random()>.012+level*.003+(55-n)*.0004)return;
+  const cols={};for(const a of al)if(a.on&&(!cols[a.c]||a.r>cols[a.c].r))cols[a.c]=a;
+  const list=Object.values(cols);
+  let s=list[Math.random()*list.length|0];
+  if(Math.random()<.4){let best=1e9;for(const a of list){const d=Math.abs(ax(a)+6-(P.x+6));if(d<best){best=d;s=a}}}
+  eb.push({x:ax(s)+T[s.t].w/2-1,y:ay(s)+8,v:1.1+Math.random()*.6+level*.08,k:Math.random()<.5?0:1});
+}
+
+// ---------- input ----------
+const keys={},hold={L:0,R:0,F:0};let want=0;
+addEventListener('keydown',e=>{
+  if(['ArrowLeft','ArrowRight',' ','Spacebar','ArrowUp','ArrowDown'].includes(e.key)&&e.target.tagName!=='BUTTON'||e.key===' ')e.preventDefault();
+  keys[e.key.toLowerCase()]=true;au();if([' ','arrowup','w'].includes(e.key.toLowerCase()))want=1;
+  const k=e.key.toLowerCase();
+  if((k==='enter'||k===' ')&&(st==='title'||st==='over'))newGame();
+  else if((k==='p'||k==='escape')&&st==='play'){paused=!paused;syncPause()}
+  else if(k==='m')toggleSound();
+});
+document.addEventListener('selectstart',e=>e.preventDefault());
+document.addEventListener('dblclick',e=>e.preventDefault());
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+document.querySelectorAll('#pad button').forEach(b=>{
+  const k=b.dataset.k;
+  const on=e=>{e.preventDefault();au();hold[k]=1;b.classList.add('on');if(k==='F'&&(st==='title'||st==='over'))newGame();if(paused&&k==='F'){paused=false;syncPause()}};
+  const off=()=>{hold[k]=0;b.classList.remove('on')};
+  b.addEventListener('pointerdown',on);['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,off));
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+});
+cv.addEventListener('pointerdown',()=>{au();if(st==='title'||st==='over')newGame();else if(paused){paused=false;syncPause()}});
+const sndB=document.getElementById('snd'),pauB=document.getElementById('pau');
+function toggleSound(){sound=!sound;sndB.textContent='LJUD: '+(sound?'PÅ':'AV');if(sound)au()}
+function syncPause(){pauB.textContent=paused?'FORTSÄTT':'PAUS'}
+sndB.addEventListener('click',toggleSound);
+pauB.addEventListener('click',()=>{if(st==='play'){paused=!paused;syncPause()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='play'){paused=true;syncPause()}});
+const left=()=>keys.arrowleft||keys.a||hold.L, right=()=>keys.arrowright||keys.d||hold.R, fire=()=>keys[' ']||keys.arrowup||keys.w||hold.F;
+
+// ---------- update ----------
+function update(){
+  tick++;
+  for(const s of stars){s.y+=s.s*.25;if(s.y>H){s.y=0;s.x=Math.random()*W}}
+  if(st!=='play'||paused)return;
+  for(const f of fx)f.t--;fx=fx.filter(f=>f.t>0);
+  for(const p of pops){p.t--;p.y-=.15}pops=pops.filter(p=>p.t>0);
+  if(msgT>0){msgT--;return}
+
+  if(dead){
+    dead--;
+    if(!dead){lives--;if(lives<=0){st='over';saveHi();return}P.x=W/2-6}
+  }else{
+    if(left())P.x-=1.5;if(right())P.x+=1.5;
+    P.x=Math.max(4,Math.min(W-17,P.x));
+    if((fire()||want)&&!shot){shot={x:P.x+6,y:PY-2};tone(1200,.1,'square',.035,-900)}want=0;
+  }
+
+  if(shot){
+    for(let s=0;s<3&&shot;s++){
+      shot.y-=1.6;
+      const sx=shot.x,sy=shot.y;
+      if(sy<26){fx.push({x:sx-5,y:sy,t:10,col:'#ff5fd2'});shot=null;break}
+      if(ufo&&sx>=ufo.x&&sx<ufo.x+16&&sy>=28&&sy<35){
+        const pts=[50,100,150,300][Math.random()*4|0];addScore(pts);pops.push({x:ufo.x,y:30,t:70,txt:String(pts)});
+        fx.push({x:ufo.x+2,y:28,t:20,col:'#ff2a3d'});ufo=null;shot=null;noise(.4,.14);tone(300,.4,'square',.05,600);break}
+      let hit=false;
+      for(const a of al)if(a.on){const x=ax(a),y=ay(a);
+        if(sx>=x&&sx<x+T[a.t].w&&sy>=y&&sy<y+8){a.on=false;addScore(T[a.t].pts*(1+Math.floor((level-1)/3)));fx.push({x:x+T[a.t].w/2-5.5,y,t:16,col:T[a.t].col});hit=true;noise(.15,.1);tone(500,.15,'square',.04,-400);break}}
+      if(hit){shot=null;break}
+      for(let i=0;i<eb.length;i++){const e=eb[i];if(sx>=e.x-1&&sx<=e.x+3&&sy>=e.y&&sy<e.y+6){eb.splice(i,1);fx.push({x:sx-5,y:sy-3,t:8,col:'#ffffff'});shot=null;hit=true;break}}
+      if(hit)break;
+      const h=bunkerAt(sx,sy);if(h){erode(h,3);shot=null;break}
+    }
+  }
+
+  if(!dead){
+    if(++stepT>=stepEvery()){stepT=0;alienStep()}
+    fireEnemy();
+  }
+
+  for(const e of eb){
+    e.y+=e.v;
+    for(let yy=e.y+3;yy<=e.y+6;yy++){const h=bunkerAt(e.x+1,yy);if(h){erode(h,3);e.dead=1;break}}
+    if(!e.dead&&!dead&&e.x+3>P.x+1&&e.x<P.x+12&&e.y+6>=PY+2&&e.y<PY+9){e.dead=1;die()}
+    if(!e.dead&&e.y>EARTH-6){e.dead=1;fx.push({x:e.x-4,y:EARTH-8,t:10,col:'#ff8a1f'})}
+  }
+  eb=eb.filter(e=>!e.dead);
+
+  if(ufo){ufo.x+=ufo.v;if(tick%10===0)tone(ufo.x%2<1?660:880,.08,'sine',.035);if(ufo.x<-20||ufo.x>W+4)ufo=null}
+  else if(--ufoT<=0&&!dead){ufoT=1100+Math.random()*900;const r=Math.random()<.5;ufo={x:r?-16:W,v:r?.75:-.75}}
+
+  if(!alive()&&!dead){addScore(100*level);level++;const keep=score;newWave();score=keep;[392,523,659,784].forEach((f,i)=>setTimeout(()=>tone(f,.14,'square',.05),i*110))}
+}
+
+// ---------- draw ----------
+function txt(s,x,y,col='#e9f0ff',sz=8,align='left',bold=0){ctx.font=sz+'px "Press Start 2P",monospace';ctx.textAlign=align;ctx.textBaseline='top';ctx.fillStyle=col;if(bold){ctx.strokeStyle=col;ctx.lineWidth=bold;ctx.lineJoin='miter';ctx.strokeText(s,x,y)}ctx.fillText(s,x,y)}
+const pad=n=>String(n).padStart(5,'0');
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);ctx.imageSmoothingEnabled=false;
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  for(const s of stars){const b=.45+.55*Math.abs(Math.sin(tick*.03+s.p));ctx.fillStyle=`rgba(255,255,255,${(b*s.s).toFixed(2)})`;ctx.fillRect(Math.round(s.x),Math.round(s.y),1,1)}
+  ctx.drawImage(earth,0,EARTH-6);
+
+  txt('POÄNG',4,4,'#9fb0e8');txt(pad(score),52,4);
+  txt('REKORD',W-92,4,'#9fb0e8');txt(pad(Math.max(hi,score)),W-44,4);
+
+  if(st==='title')return drawTitle();
+
+  for(let i=0;i<Math.min(lives-(dead?1:0),6);i++)spr(SP.mini,4+i*8,15,'#dfe8ff');
+  txt('NIVÅ '+level,W-4,15,'#ffd23f',8,'right');
+
+  for(const b of bk){
+    if(b.dirty){const g=b.c.getContext('2d');g.clearRect(0,0,b.w,b.h);
+      for(let y=0;y<b.h;y++){g.fillStyle=y%2?'#2fd65a':'#3dff6e';for(let x=0;x<b.w;x++)if(b.px[y*b.w+x])g.fillRect(x,y,1,1)}b.dirty=false}
+    ctx.drawImage(b.c,b.x,b.y);
+  }
+  for(const a of al)if(a.on)spr(SP[a.t][frame],ax(a),ay(a),T[a.t].col);
+  if(ufo)spr(SP.u,ufo.x,28,'#ff2a3d');
+
+  if(dead){
+    if(dead>20){ctx.fillStyle=dead%6<3?'#ff8a1f':'#ffd23f';for(let i=0;i<22;i++)ctx.fillRect(Math.round(P.x+Math.random()*13),Math.round(PY+Math.random()*10),1,1)}
+  }else spr(SP.p[(tick>>3)&1],P.x,PY,'#dfe8ff');
+
+  if(shot){ctx.fillStyle='#ffffff';ctx.fillRect(Math.round(shot.x),Math.round(shot.y),1,4)}
+  for(const e of eb)spr(SP.zz[(tick>>2)&1],e.x,e.y,'#ffbf5a');
+  for(const f of fx)spr(SP.boom,f.x,f.y,f.col);
+  for(const p of pops)txt(p.txt,p.x+8,p.y,'#ffd23f',8,'center');
+
+  if(msgT>0){txt('NIVÅ '+level,W/2,140,'#ffd23f',16,'center');txt('GÖR DIG REDO, JULIUS!',W/2,164,'#e9f0ff',8,'center')}
+  if(st==='over'){
+    ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(0,90,W,70);
+    txt('GAME OVER',W/2,100,'#ff2a3d',16,'center');
+    txt(score>=hi&&score>0?'NYTT REKORD!':'JORDEN FÖLL...',W/2,124,'#ffd23f',8,'center');
+    if((tick>>5)&1)txt('ENTER / TRYCK = IGEN',W/2,142,'#e9f0ff',8,'center');
+  }
+  if(paused){ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,100,W,40);txt('PAUS',W/2,108,'#ffd23f',16,'center')}
+}
+function drawTitle(){
+  ['#4a0622','#660a2a','#801030','#981834','#b02232','#c42e2b','#d63f22','#f2661f','#ff801f','#ffab1f'].forEach((c,i)=>txt('JULIUS',W/2+10-i,26+10-i,c,24,'center',2.5));
+  txt('JULIUS',W/2,26,'#ffd23f',24,'center',2.5);
+  ['#0d5424','#157c33','#1fa844'].forEach((c,i)=>txt('goes to space',W/2+3-i,64+3-i,c,8,'center'));
+  txt('goes to space',W/2,64,'#3dff6e',8,'center');
+  spr(SP.p[(tick>>3)&1],W/2-6.5,82,'#dfe8ff');
+  const rows=[[SP.a[(tick>>5)&1],T.a.col,'= 30 P'],[SP.b[(tick>>5)&1],T.b.col,'= 20 P'],[SP.c[(tick>>5)&1],T.c.col,'= 10 P'],[SP.u,'#ff2a3d','= ??? P']];
+  rows.forEach(([s,c,t],i)=>{const y=104+i*16;spr(s,76-s[0].length/2,y,c);txt(t,92,y,'#e9f0ff')});
+  txt('SKJUT NER INKRÄKTARNA',W/2,174,'#9fb0e8',8,'center');
+  txt('INNAN DE NÅR JORDEN',W/2,186,'#9fb0e8',8,'center');
+  if((tick>>5)&1)txt('ENTER / TRYCK = START',W/2,208,'#ffd23f',8,'center');
+}
+
+// ---------- loop ----------
+let last=0,acc=0;
+function loop(t){
+  if(!last)last=t;acc+=Math.min(100,t-last);last=t;
+  while(acc>=1000/60){update();acc-=1000/60}
+  draw();requestAnimationFrame(loop);
+}
+const start=d=>{if(d&&d.hi>hi)hi=d.hi;document.fonts?.load('8px "Press Start 2P"').catch(()=>{});requestAnimationFrame(loop)};
+window.claude?.hot?.snapshot(()=>({hi:Math.max(hi,score)}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
